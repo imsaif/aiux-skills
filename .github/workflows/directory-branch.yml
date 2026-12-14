@@ -1,0 +1,61 @@
+# Rebuilds the `directory` branch on every push to main that touches the skills.
+# Anthropic's plugin directory tracks that branch. It holds the same 38 skills
+# without their reference links, built by scripts/build-directory-copy.mjs,
+# which fails if anything the directory refuses is left. Main stays as the
+# aiex sync writes it, for people who install from this repo.
+name: Sync directory branch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'aiux-*/**'
+      - '.claude-plugin/**'
+      - 'icon.png'
+      - 'README.md'
+      - 'scripts/build-directory-copy.mjs'
+      - '.github/workflows/directory-branch.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: directory-branch
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the directory copy
+        run: node scripts/build-directory-copy.mjs "$RUNNER_TEMP/out"
+
+      - name: Commit it to the directory branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin directory > /dev/null; then
+            git fetch origin directory
+            git worktree add -B directory "$RUNNER_TEMP/branch" origin/directory
+          else
+            git worktree add --orphan -b directory "$RUNNER_TEMP/branch"
+          fi
+          cd "$RUNNER_TEMP/branch"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R "$RUNNER_TEMP/out/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Directory copy unchanged."
+            exit 0
+          fi
+          git commit -m "Rebuild directory copy from main ${GITHUB_SHA::7}"
+          git push origin directory
