@@ -44,8 +44,16 @@ const market = JSON.parse(readFileSync(marketPath, "utf8"));
 market.metadata.description = "38 AI UX design patterns as Claude Code skills, one per pattern.";
 writeFileSync(marketPath, JSON.stringify(market, null, 2) + "\n");
 
+// Without these the directory takes the privacy link from the README, where the
+// first match is the "privacy-first design" pattern page, not a policy.
+const pluginPath = join(out, ".claude-plugin/plugin.json");
+const plugin = JSON.parse(readFileSync(pluginPath, "utf8"));
+plugin.privacyPolicyUrl = "https://www.aiuxdesign.guide/privacy";
+plugin.termsOfServiceUrl = "https://www.aiuxdesign.guide/terms";
+writeFileSync(pluginPath, JSON.stringify(plugin, null, 2) + "\n");
+
 // Scan everything except the top-level README and LICENSE, which the directory
-// allows. In JSON, link fields (homepage, repository, url) are allowed too.
+// allows. In JSON, link fields (homepage, repository, url, policy links) are allowed too.
 const BANNED = [
   [/\bnpx\b|\bnpm\b|\byarn\b|\bpnpm\b|\bpip\b|\bbrew\b|\bcurl\b|\bwget\b/, "package manager or download command"],
   [/https?:\/\/|www\./, "web address"],
@@ -64,7 +72,7 @@ const TLDS = new Set(
 );
 TLDS.delete("md");
 const DOTTED = /\b[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\b/g;
-const LINK_FIELDS = new Set(["homepage", "repository", "url"]);
+const LINK_FIELDS = new Set(["homepage", "repository", "url", "privacyPolicyUrl", "termsOfServiceUrl"]);
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
